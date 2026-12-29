@@ -218,6 +218,8 @@ void file2Disk(const std::wstring& filename, bool verify) {
 	bool isIPF = false;
 
 	printf("\nWriting %s file to disk\n\n", ModeNames[mode]);
+	if (verify && ((mode == MODE_IPF) || (mode == MODE_SCP))) printf("NOTE: verify is not supported for %s files.\r\n\r\n", ModeNames[mode]);
+	else if (verify) printf("Verify is ON: each track is read back after writing.\r\n\r\n");
 	if (!((mode == MODE_IPF) || (mode == MODE_SCP))) {
 		if (!verify) printf("WARNING: It is STRONGLY recommended to write with verify turned on.\r\n\r\n");
 	} 
@@ -292,7 +294,7 @@ void file2Disk(const std::wstring& filename, bool verify) {
 				case 'A': return WriteResponse::wrAbort;
 				}
 			}
-			printf("\rWriting Track %i, %s side     ", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower");
+			printf("\r%s Track %i, %s side     ", (operation == CallbackOperation::coVerifying || operation == CallbackOperation::coReVerifying) ? "Verifying" : "Writing", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower");
 #ifndef _WIN32
 			fflush(stdout);
 #endif		
@@ -320,7 +322,7 @@ void file2Disk(const std::wstring& filename, bool verify) {
 				case 'A': return WriteResponse::wrAbort;
 				}
 			}
-			printf("\rWriting Track %i, %s side     ", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower");
+			printf("\r%s Track %i, %s side     ", (operation == CallbackOperation::coVerifying || operation == CallbackOperation::coReVerifying) ? "Verifying" : "Writing", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower");
 #ifndef _WIN32
 			fflush(stdout);
 #endif		
