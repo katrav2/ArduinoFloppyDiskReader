@@ -10,7 +10,7 @@ final class App: NSObject, NSApplicationDelegate {
     let readBtn = NSButton(title: "Read disk", target: nil, action: nil)
     let writeBtn = NSButton(title: "Write to disk", target: nil, action: nil)
     let cmpBtn = NSButton(title: "Compare with file", target: nil, action: nil)
-    let diagBtn = NSButton(title: "Diagnostic", target: nil, action: nil)
+    let diagBtn = NSButton(title: "Diagnostics", target: nil, action: nil)
     let stopBtn = NSButton(title: "Stop", target: nil, action: nil)
     let keyField = NSTextField()
     var inPipe: Pipe?
@@ -82,7 +82,7 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc func doRead() {
         guard let p = port() else { append("No port.\n"); return }
-        let s = NSSavePanel(); s.nameFieldStringValue = "disque.adf"
+        let s = NSSavePanel(); s.nameFieldStringValue = "disk.adf"
         guard s.runModal() == .OK, let u = s.url else { return }
         fileField.stringValue = u.path
         run([p, u.path, "READ"])
