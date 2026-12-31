@@ -9,6 +9,7 @@ final class App: NSObject, NSApplicationDelegate {
     let intensive = NSButton(checkboxWithTitle: "Vérification intensive (relire tout le disque et comparer octet par octet)", target: nil, action: nil)
     let readBtn = NSButton(title: "Lire la disquette", target: nil, action: nil)
     let writeBtn = NSButton(title: "Écrire sur la disquette", target: nil, action: nil)
+    let cmpBtn = NSButton(title: "Comparer avec le fichier", target: nil, action: nil)
     let diagBtn = NSButton(title: "Diagnostic", target: nil, action: nil)
     let stopBtn = NSButton(title: "Arrêter", target: nil, action: nil)
     let keyField = NSTextField()
@@ -25,6 +26,7 @@ final class App: NSObject, NSApplicationDelegate {
         fileField.placeholderString = "Fichier .adf .scp .img .ima .st"
         readBtn.target = self; readBtn.action = #selector(doRead)
         writeBtn.target = self; writeBtn.action = #selector(doWrite)
+        cmpBtn.target = self; cmpBtn.action = #selector(doCompare)
         diagBtn.target = self; diagBtn.action = #selector(doDiag)
         stopBtn.target = self; stopBtn.action = #selector(doStop); stopBtn.isEnabled = false
         log.isEditable = false
@@ -34,7 +36,7 @@ final class App: NSObject, NSApplicationDelegate {
 
         let row1 = NSStackView(views: [label("Port :"), portPop, refresh]); row1.spacing = 8
         let row2 = NSStackView(views: [label("Fichier :"), fileField, browse]); row2.spacing = 8
-        let row3 = NSStackView(views: [readBtn, writeBtn, diagBtn, stopBtn]); row3.spacing = 8
+        let row3 = NSStackView(views: [readBtn, writeBtn, cmpBtn, diagBtn, stopBtn]); row3.spacing = 8
         portPop.setContentHuggingPriority(.defaultLow, for: .horizontal)
         fileField.setContentHuggingPriority(.defaultLow, for: .horizontal)
         keyField.placeholderString = "Réponse (R, S, A…)"
@@ -95,6 +97,12 @@ final class App: NSObject, NSApplicationDelegate {
         guard a.runModal() == .alertFirstButtonReturn else { return }
         run([p, f, "WRITE"] + (verify.state == .on ? ["VERIFY"] : []) + (intensive.state == .on ? ["FULLVERIFY"] : []))
     }
+    @objc func doCompare() {
+        guard let p = port() else { append("Aucun port.\n"); return }
+        let f = fileField.stringValue
+        guard FileManager.default.fileExists(atPath: f) else { append("Choisis d'abord un fichier existant.\n"); return }
+        run([p, f, "COMPARE"])
+    }
     @objc func doDiag() {
         guard let p = port() else { append("Aucun port.\n"); return }
         run([p, "DIAGNOSTIC"])
@@ -109,7 +117,7 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func sendText() { let t = keyField.stringValue; keyField.stringValue = ""; send(t) }
 
     func setBusy(_ b: Bool) {
-        [readBtn, writeBtn, diagBtn].forEach { $0.isEnabled = !b }
+        [readBtn, writeBtn, cmpBtn, diagBtn].forEach { $0.isEnabled = !b }
         stopBtn.isEnabled = b
     }
     func append(_ s: String) {

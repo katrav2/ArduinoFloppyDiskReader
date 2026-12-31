@@ -290,6 +290,24 @@ bool intensiveVerify(const std::wstring& filename, int mode) {
 	return true;
 }
 
+// Compare the disk in the drive with a file, without writing anything
+void verifyOnly(const std::wstring& filename) {
+	const wchar_t* extension = wcsrchr(filename.c_str(), L'.');
+	int32_t mode = -1;
+	if (extension) {
+		extension++;
+		if (iequals(extension, L"ADF")) mode = MODE_ADF; else
+			if (iequals(extension, L"IMG")) mode = MODE_IMG; else
+				if (iequals(extension, L"IMA")) mode = MODE_IMG; else
+					if (iequals(extension, L"ST")) mode = MODE_ST;
+	}
+	if (mode < 0) {
+		printf("Compare works with .ADF, .IMG, .IMA or .ST files only.\n\n");
+		return;
+	}
+	intensiveVerify(filename, mode);
+}
+
 // Read an ADF/SCP/IPF/IMG/IMA/ST file and write it to disk
 void file2Disk(const std::wstring& filename, bool verify, bool intensive) {
 	const wchar_t* extension = wcsrchr(filename.c_str(), L'.');
@@ -610,6 +628,8 @@ int main(int argc, char* argv[], char *envp[])
 		printf("To write a file to disk (TYPE can be ADF, SCP, IMA, IMG, ST, IPF):\r\n");
 		printf("ArduinoFloppyReader <COMPORT> InputFilename.TYPE WRITE [VERIFY] [FULLVERIFY]\r\n");
 		printf("(FULLVERIFY = after writing, re-read the whole disk and compare every byte; ADF/IMG/IMA/ST only)\r\n\r\n");
+		printf("To compare the disk with a file, without writing (ADF, IMG, IMA, ST):\r\n");
+		printf("ArduinoFloppyReader <COMPORT> Filename.TYPE COMPARE\r\n\r\n");
 		printf("To start interface diagnostics:\r\n");
 		printf("ArduinoFloppyReader <COMPORT> DIAGNOSTIC\r\n\r\n");
 		printf("To start disk drive head cleaning:\r\n");
@@ -668,6 +688,7 @@ int main(int argc, char* argv[], char *envp[])
 	
 #ifdef _WIN32	
 	bool writeMode = (argc > 3) && (iequals(argv[3], L"WRITE"));
+	bool verifyOnlyMode = (argc > 3) && (iequals(argv[3], L"COMPARE"));
 	bool intensive = false, verify = false;
 	for (int ai = 4; ai < argc; ai++) {
 		if (iequals(argv[ai], L"FULLVERIFY")) intensive = true;
@@ -677,6 +698,7 @@ int main(int argc, char* argv[], char *envp[])
 		std::wstring filename = argv[2];
 #else
 	bool writeMode = (argc > 3) && (iequals(argv[3], "WRITE"));
+	bool verifyOnlyMode = (argc > 3) && (iequals(argv[3], "COMPARE"));
 	bool intensive = false, verify = false;
 	for (int ai = 4; ai < argc; ai++) {
 		if (iequals(argv[ai], "FULLVERIFY")) intensive = true;
@@ -696,6 +718,7 @@ int main(int argc, char* argv[], char *envp[])
 				runCleaning(port);
 			}
 			else {
+				if (verifyOnlyMode) verifyOnly(filename.c_str()); else
 				if (writeMode) file2Disk(filename.c_str(), verify, intensive); else disk2file(filename.c_str());
 			}
 			writer.closeDevice();
