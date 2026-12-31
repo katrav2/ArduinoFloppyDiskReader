@@ -244,7 +244,8 @@ bool intensiveVerify(const std::wstring& filename, int mode) {
 			badChecksums = true;
 			return WriteResponse::wrSkipBadChecksums;
 		}
-		printf("\rIntensive verify: reading %s Track %i, %s side (retry: %i) - %i/%i sectors   ", hdMode ? "HD" : "DD", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower", retryCounter, sectorsFound, totalSectors);
+		if (retryCounter == 0) printf("\rIntensive verify: reading %s Track %i, %s side                    ", hdMode ? "HD" : "DD", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower");
+		else printf("\rIntensive verify: reading %s Track %i, %s side - retry %i (%i bad sectors)   ", hdMode ? "HD" : "DD", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower", retryCounter, badSectorsFound);
 		fflush(stdout);
 		return WriteResponse::wrContinue;
 	};
