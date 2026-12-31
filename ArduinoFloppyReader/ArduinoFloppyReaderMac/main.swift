@@ -6,6 +6,7 @@ final class App: NSObject, NSApplicationDelegate {
     let portPop = NSPopUpButton()
     let fileField = NSTextField()
     let verify = NSButton(checkboxWithTitle: "Vérifier après l'écriture", target: nil, action: nil)
+    let intensive = NSButton(checkboxWithTitle: "Vérification intensive (relire tout le disque et comparer octet par octet)", target: nil, action: nil)
     let readBtn = NSButton(title: "Lire la disquette", target: nil, action: nil)
     let writeBtn = NSButton(title: "Écrire sur la disquette", target: nil, action: nil)
     let diagBtn = NSButton(title: "Diagnostic", target: nil, action: nil)
@@ -42,7 +43,7 @@ final class App: NSObject, NSApplicationDelegate {
         let escBtn = NSButton(title: "Échap", target: self, action: #selector(sendEsc))
         let row4 = NSStackView(views: [label("Clavier :"), keyField, enterBtn, escBtn]); row4.spacing = 8
         keyField.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let col = NSStackView(views: [row1, row2, verify, row3, scroll, row4])
+        let col = NSStackView(views: [row1, row2, verify, intensive, row3, scroll, row4])
         col.orientation = .vertical; col.alignment = .leading; col.spacing = 10
         col.translatesAutoresizingMaskIntoConstraints = false
         v.addSubview(col)
@@ -92,7 +93,7 @@ final class App: NSObject, NSApplicationDelegate {
         a.informativeText = "Son contenu actuel sera perdu."
         a.addButton(withTitle: "Écrire"); a.addButton(withTitle: "Annuler")
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        run([p, f, "WRITE"] + (verify.state == .on ? ["VERIFY"] : []))
+        run([p, f, "WRITE"] + (intensive.state == .on ? ["FULLVERIFY"] : (verify.state == .on ? ["VERIFY"] : [])))
     }
     @objc func doDiag() {
         guard let p = port() else { append("Aucun port.\n"); return }

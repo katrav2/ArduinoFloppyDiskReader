@@ -194,8 +194,103 @@ void programmeSetting(const std::wstring& port, const std::wstring& settingName,
 static const char* ModeNames[] = { "ADF", "IMG", "ST", "SCP", "IPF" };
 
 
+
+// Intensive verify: read the whole disk back into a temporary file and compare every byte with the original file
+static bool readWholeFile(const std::wstring& name, std::vector<unsigned char>& out) {
+#ifdef _WIN32
+	FILE* f = _wfopen(name.c_str(), L"rb");
+#else
+	std::string n(name.size() * 4 + 1, '\0');
+	n.resize(wcstombs(&n[0], name.c_str(), n.size()));
+	FILE* f = fopen(n.c_str(), "rb");
+#endif
+	if (!f) return false;
+	unsigned char buf[65536];
+	size_t r;
+	out.clear();
+	while ((r = fread(buf, 1, sizeof(buf), f)) > 0) out.insert(out.end(), buf, buf + r);
+	fclose(f);
+	return true;
+}
+
+static void removeFile(const std::wstring& name) {
+#ifdef _WIN32
+	_wremove(name.c_str());
+#else
+	std::string n(name.size() * 4 + 1, '\0');
+	n.resize(wcstombs(&n[0], name.c_str(), n.size()));
+	remove(n.c_str());
+#endif
+}
+
+// Returns true if the disk content is identical to the file
+bool intensiveVerify(const std::wstring& filename, int mode) {
+	printf("\r\n\r\nINTENSIVE VERIFY: reading the whole disk back and comparing it byte by byte...\r\n\r\n");
+
+	bool hdMode = false;
+	const ArduinoFloppyReader::FirmwareVersion v = writer.getFirwareVersion();
+	if (((v.major == 1) && (v.minor >= 9)) || (v.major > 1)) {
+		if (writer.GuessDiskDensity(hdMode) != ArduinoFloppyReader::ADFResult::adfrComplete) {
+			printf("Intensive verify: unable to work out the density of the disk.\r\n");
+			return false;
+		}
+	}
+
+	std::wstring tmp = filename + (mode == MODE_ADF ? L".verify.adf" : (mode == MODE_ST ? L".verify.st" : L".verify.img"));
+	bool badChecksums = false;
+
+	auto callback = [hdMode, &badChecksums](const int currentTrack, const DiskSurface currentSide, const int retryCounter, const int sectorsFound, const int badSectorsFound, const int totalSectors, const CallbackOperation operation) ->WriteResponse {
+		if (retryCounter > 20) {
+			badChecksums = true;
+			return WriteResponse::wrSkipBadChecksums;
+		}
+		printf("\rIntensive verify: reading %s Track %i, %s side (retry: %i) - %i/%i sectors   ", hdMode ? "HD" : "DD", currentTrack, (currentSide == DiskSurface::dsUpper) ? "Upper" : "Lower", retryCounter, sectorsFound, totalSectors);
+		fflush(stdout);
+		return WriteResponse::wrContinue;
+	};
+
+	ADFResult result;
+	if (mode == MODE_ADF) result = writer.DiskToADF(tmp, hdMode, 80, callback);
+	else result = writer.diskToIBMST(tmp, hdMode, callback);
+
+	if (result != ADFResult::adfrComplete) {
+		printf("\r\nIntensive verify: could not read the disk back.\r\n");
+		removeFile(tmp);
+		return false;
+	}
+
+	std::vector<unsigned char> a, b;
+	bool ok = readWholeFile(filename, a) && readWholeFile(tmp, b);
+	removeFile(tmp);
+	if (!ok) {
+		printf("\r\nIntensive verify: could not open the files to compare.\r\n");
+		return false;
+	}
+
+	size_t diffBytes = 0, diffBits = 0;
+	size_t common = a.size() < b.size() ? a.size() : b.size();
+	size_t shown = 0;
+	for (size_t i = 0; i < common; i++) {
+		if (a[i] != b[i]) {
+			diffBytes++;
+			unsigned char x = a[i] ^ b[i];
+			while (x) { diffBits += x & 1; x >>= 1; }
+			if (shown < 20) { printf("\r\n  Difference at offset 0x%zX: file=%02X disk=%02X", i, a[i], b[i]); shown++; }
+		}
+	}
+	printf("\r\n\r\n");
+	if (a.size() != b.size()) printf("Size differs: file is %zu bytes, disk read is %zu bytes.\r\n", a.size(), b.size());
+	if (badChecksums) printf("Some sectors had checksum errors when reading the disk back.\r\n");
+	if (diffBytes || a.size() != b.size() || badChecksums) {
+		printf("INTENSIVE VERIFY FAILED: %zu byte(s) differ (%zu bit(s)) out of %zu.\r\n", diffBytes, diffBits, a.size());
+		return false;
+	}
+	printf("INTENSIVE VERIFY OK: all %zu bytes of the disk match the file.\r\n", a.size());
+	return true;
+}
+
 // Read an ADF/SCP/IPF/IMG/IMA/ST file and write it to disk
-void file2Disk(const std::wstring& filename, bool verify) {
+void file2Disk(const std::wstring& filename, bool verify, bool intensive) {
 	const wchar_t* extension = wcsrchr(filename.c_str(), L'.');
 	int32_t mode = -1;
 
@@ -354,6 +449,11 @@ void file2Disk(const std::wstring& filename, bool verify) {
 	case ADFResult::adfrDiskWriteProtected:			printf("\nError, disk is write protected!                                                    "); break;
 	default:										printf("\nAn unknown error occured                                                           "); break;
 	}
+
+	if (intensive) {
+		if ((mode == MODE_IPF) || (mode == MODE_SCP)) printf("\r\nNOTE: intensive verify is not supported for %s files.\r\n", ModeNames[mode]);
+		else if (result == ADFResult::adfrComplete || result == ADFResult::adfrCompletedWithErrors) intensiveVerify(filename, mode);
+	}
 }
 
 
@@ -507,7 +607,8 @@ int main(int argc, char* argv[], char *envp[])
 		printf("To read a disk to a file (TYPE can be ADF, SCP, IMA, IMG, ST):\r\n");
 		printf("ArduinoFloppyReader <COMPORT> OutputFilename.TYPE [READ]\r\n\r\n");
 		printf("To write a file to disk (TYPE can be ADF, SCP, IMA, IMG, ST, IPF):\r\n");
-		printf("ArduinoFloppyReader <COMPORT> InputFilename.TYPE WRITE [VERIFY]\r\n\r\n");
+		printf("ArduinoFloppyReader <COMPORT> InputFilename.TYPE WRITE [VERIFY|FULLVERIFY]\r\n");
+		printf("(FULLVERIFY = track verify, then re-read the whole disk and compare every byte; ADF/IMG/IMA/ST only)\r\n\r\n");
 		printf("To start interface diagnostics:\r\n");
 		printf("ArduinoFloppyReader <COMPORT> DIAGNOSTIC\r\n\r\n");
 		printf("To start disk drive head cleaning:\r\n");
@@ -566,12 +667,14 @@ int main(int argc, char* argv[], char *envp[])
 	
 #ifdef _WIN32	
 	bool writeMode = (argc > 3) && (iequals(argv[3], L"WRITE"));
-	bool verify = (argc > 4) && (iequals(argv[4], L"VERIFY"));
+	bool intensive = (argc > 4) && (iequals(argv[4], L"FULLVERIFY"));
+	bool verify = ((argc > 4) && (iequals(argv[4], L"VERIFY"))) || intensive;
 	if (argc >= 3) {
 		std::wstring filename = argv[2];
 #else
 	bool writeMode = (argc > 3) && (iequals(argv[3], "WRITE"));
-	bool verify = (argc > 4) && (iequals(argv[4], "VERIFY"));
+	bool intensive = (argc > 4) && (iequals(argv[4], "FULLVERIFY"));
+	bool verify = ((argc > 4) && (iequals(argv[4], "VERIFY"))) || intensive;
 	if (argc >= 2) {
 		std::wstring filename = atw(argv[2]);
 #endif		
@@ -586,7 +689,7 @@ int main(int argc, char* argv[], char *envp[])
 				runCleaning(port);
 			}
 			else {
-				if (writeMode) file2Disk(filename.c_str(), verify); else disk2file(filename.c_str());
+				if (writeMode) file2Disk(filename.c_str(), verify, intensive); else disk2file(filename.c_str());
 			}
 			writer.closeDevice();
 		}
