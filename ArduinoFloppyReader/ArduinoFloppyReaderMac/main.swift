@@ -93,7 +93,7 @@ final class App: NSObject, NSApplicationDelegate {
         a.informativeText = "Son contenu actuel sera perdu."
         a.addButton(withTitle: "Écrire"); a.addButton(withTitle: "Annuler")
         guard a.runModal() == .alertFirstButtonReturn else { return }
-        run([p, f, "WRITE"] + (intensive.state == .on ? ["FULLVERIFY"] : (verify.state == .on ? ["VERIFY"] : [])))
+        run([p, f, "WRITE"] + (verify.state == .on ? ["VERIFY"] : []) + (intensive.state == .on ? ["FULLVERIFY"] : []))
     }
     @objc func doDiag() {
         guard let p = port() else { append("Aucun port.\n"); return }

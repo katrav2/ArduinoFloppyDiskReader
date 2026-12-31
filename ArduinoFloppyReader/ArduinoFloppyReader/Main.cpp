@@ -317,7 +317,7 @@ void file2Disk(const std::wstring& filename, bool verify, bool intensive) {
 	if (verify && ((mode == MODE_IPF) || (mode == MODE_SCP))) printf("NOTE: verify is not supported for %s files.\r\n\r\n", ModeNames[mode]);
 	else if (verify) printf("Verify is ON: each track is read back after writing.\r\n\r\n");
 	if (!((mode == MODE_IPF) || (mode == MODE_SCP))) {
-		if (!verify) printf("WARNING: It is STRONGLY recommended to write with verify turned on.\r\n\r\n");
+		if (!verify && !intensive) printf("WARNING: It is STRONGLY recommended to write with verify turned on.\r\n\r\n");
 	} 
 
 	// Detect disk speed/density
@@ -608,8 +608,8 @@ int main(int argc, char* argv[], char *envp[])
 		printf("To read a disk to a file (TYPE can be ADF, SCP, IMA, IMG, ST):\r\n");
 		printf("ArduinoFloppyReader <COMPORT> OutputFilename.TYPE [READ]\r\n\r\n");
 		printf("To write a file to disk (TYPE can be ADF, SCP, IMA, IMG, ST, IPF):\r\n");
-		printf("ArduinoFloppyReader <COMPORT> InputFilename.TYPE WRITE [VERIFY|FULLVERIFY]\r\n");
-		printf("(FULLVERIFY = track verify, then re-read the whole disk and compare every byte; ADF/IMG/IMA/ST only)\r\n\r\n");
+		printf("ArduinoFloppyReader <COMPORT> InputFilename.TYPE WRITE [VERIFY] [FULLVERIFY]\r\n");
+		printf("(FULLVERIFY = after writing, re-read the whole disk and compare every byte; ADF/IMG/IMA/ST only)\r\n\r\n");
 		printf("To start interface diagnostics:\r\n");
 		printf("ArduinoFloppyReader <COMPORT> DIAGNOSTIC\r\n\r\n");
 		printf("To start disk drive head cleaning:\r\n");
@@ -668,14 +668,20 @@ int main(int argc, char* argv[], char *envp[])
 	
 #ifdef _WIN32	
 	bool writeMode = (argc > 3) && (iequals(argv[3], L"WRITE"));
-	bool intensive = (argc > 4) && (iequals(argv[4], L"FULLVERIFY"));
-	bool verify = ((argc > 4) && (iequals(argv[4], L"VERIFY"))) || intensive;
+	bool intensive = false, verify = false;
+	for (int ai = 4; ai < argc; ai++) {
+		if (iequals(argv[ai], L"FULLVERIFY")) intensive = true;
+		if (iequals(argv[ai], L"VERIFY")) verify = true;
+	}
 	if (argc >= 3) {
 		std::wstring filename = argv[2];
 #else
 	bool writeMode = (argc > 3) && (iequals(argv[3], "WRITE"));
-	bool intensive = (argc > 4) && (iequals(argv[4], "FULLVERIFY"));
-	bool verify = ((argc > 4) && (iequals(argv[4], "VERIFY"))) || intensive;
+	bool intensive = false, verify = false;
+	for (int ai = 4; ai < argc; ai++) {
+		if (iequals(argv[ai], "FULLVERIFY")) intensive = true;
+		if (iequals(argv[ai], "VERIFY")) verify = true;
+	}
 	if (argc >= 2) {
 		std::wstring filename = atw(argv[2]);
 #endif		
